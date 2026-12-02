@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Boost Browser</title>
+<meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<style>
+  :root {
+    --strip:#0b0c0f; --strip-border:#1e2026; --nav:#141519; --nav-border:#23252c; --win:#121317;
+    --input:#202228; --input-border:#2f323b; --input-focus-bg:#262930; --focus:#ff2e55;
+    --hover:#22242b; --icon:#e8eaed; --text:#e8eaed; --accent:#ff2e55;
+    --add-bg:#191b22; --add-border:#282b34; --add-hover:#262934;
+    --wb-hover:#22242a; --win-btn:#d1d5db; --close-icon:#ff4d6d;
+    --tab-hover:#191a1e; --tab-border:rgba(255,255,255,.12); --tab-btn-hover:rgba(255,255,255,.14);
+    --txt-on:#ffffff; --txt-off:#9ca3af;
+    --panel:#15161b; --panel-text:#f3f4f6; --panel-muted:#9ca3af; --panel-border:#2b2e38;
+    --panel-row:#1d1f26; --panel-row-hover:#252832;
+    --pop-bg:#15171d; --pop-border:#2e323e; --pop-text:#e5e7eb; --pop-hover:#232630;
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; display:flex; flex-direction:column; background:var(--win); color:var(--text);
+         font-family:'Segoe UI', Arial, sans-serif; overflow:hidden; user-select:none; }
+  button { font-family:inherit; cursor:pointer; outline:none; }
+  svg { display:block; }
+
+  /* ---------- Полоса вкладок ---------- */
+  #tabstrip { height:40px; display:flex; align-items:center; gap:6px; padding:0 0 0 8px;
+              background:var(--strip); border-bottom:1px solid var(--strip-border);
+              -webkit-app-region:drag; flex:none; }
+  #tabs { display:flex; gap:6px; align-items:center; min-width:0; overflow-x:auto; overflow-y:hidden;
+          -webkit-app-region:no-drag; scrollbar-width:none; }
+  #tabs::-webkit-scrollbar { display:none; }
+  #strip-spacer { flex:1; min-width:20px; }
+  .tab { display:flex; align-items:center; gap:6px; height:30px; flex:0 0 auto; width:190px;
+         padding:0 6px 0 10px; border-radius:8px; border:1px solid transparent; cursor:pointer;
+         color:var(--txt-off); font-size:12.5px; -webkit-app-region:no-drag; }
+  .tab { transition:background-color .18s ease, color .18s ease, border-color .18s ease; }
+  .tab:hover { background:var(--tab-hover); }
+  .tab.active { color:var(--txt-on); border-color:var(--tab-border); font-weight:600; }
+  .tab.active:hover { background:inherit; }
+  .tab.asleep:not(.active) { opacity:.6; }
+  .tab.pinned { width:38px; padding:0 10px; justify-content:center; }
+  .tab.pinned .tab-title, .tab.pinned .tab-close, .tab.pinned .tab-audio { display:none; }
+  .tab-ico { width:18px; height:18px; flex:none; display:flex; align-items:center; justify-content:center; }
+  .tab-ico img { width:16px; height:16px; display:block; border-radius:3px; }
+  .tab-title { flex:1; min-width:0; overflow:hidden; white-space:nowrap;
+               -webkit-mask-image:linear-gradient(to right,#000 82%,transparent);
+               mask-image:linear-gradient(to right,#000 82%,transparent); }
+  .tab-audio, .tab-close { width:18px; height:18px; flex:none; border:none; background:transparent; color:inherit;
+                           border-radius:9px; padding:0; display:flex; align-items:center; justify-content:center; }
+  .tab-audio { display:none; }
+  .tab.audible .tab-audio, .tab.muted .tab-audio { display:flex; }
+  .tab-audio:hover, .tab-close:hover { background:var(--tab-btn-hover); }
+  #new-tab { width:28px; height:28px; flex:none; border-radius:14px; border:1px solid var(--add-border);
+             background:var(--add-bg); color:var(--icon); display:flex; align-items:center; justify-content:center;
+             -webkit-app-region:no-drag; }
+  #new-tab:hover { background:var(--add-hover); }
+  .wbtn { width:50px; align-self:stretch; border:none; border-radius:0; background:transparent; color:var(--win-btn);
+          display:flex; align-items:center; justify-content:center; -webkit-app-region:no-drag; }
+  .wbtn:hover { background:var(--wb-hover); }
+  #w-max, #w-close { margin-left:-6px; }
+  #w-close { color:var(--close-icon); }
+  #w-close:hover { background:#e11d48; color:#fff; }
+
+  /* ---------- Панель навигации ---------- */
+  #toolbar { display:flex; align-items:center; gap:4px; padding:6px 6px 6px 10px; background:var(--nav);
+             border-bottom:1px solid var(--nav-border); flex:none; position:relative; }
+  .nbtn { height:32px; min-width:36px; padding:4px 9px; border:none; border-radius:16px; background:transparent;
+          color:var(--icon); display:flex; align-items:center; justify-content:center; }
+  .nbtn:hover { background:var(--hover); }
+  .nbtn.dis { opacity:.35; }
+  #url-wrap { flex:1; position:relative; margin:0 4px; }
+  #address { width:100%; height:28px; border-radius:14px; border:1px solid var(--input-border); background:var(--input);
+             color:var(--text); padding:2px 14px; font-size:13px; outline:none; user-select:text; }
+  #address:focus { border-color:var(--focus); background:var(--input-focus-bg); }
+  #address::placeholder { color:var(--txt-off); opacity:.8; }
+
+  /* Подсказки (адресная строка и стартовая страница) */
+  .sug-list { display:none; position:absolute; left:0; right:0; top:34px; background:var(--pop-bg);
+              border:1px solid var(--pop-border); border-radius:14px; padding:6px; z-index:50; text-align:left;
+              box-shadow:0 14px 32px rgba(0,0,0,.45); }
+  .sug-list.show { display:block; }
+  .sug-item { display:flex; align-items:center; gap:9px; padding:8px 12px; border-radius:9px; color:var(--pop-text);
+              font-size:13px; cursor:pointer; }
+  .sug-item:hover, .sug-item.active { background:var(--pop-hover); }
+  .sug-ico { opacity:.6; display:flex; }
+  .sug-text { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  /* ---------- Область страниц ---------- */
+  #views { flex:1; position:relative; min-height:0; }
+  webview { position:absolute; inset:0; width:100%; height:100%; display:none; background:var(--win); }
+  webview.active { display:flex; animation:viewIn .18s ease-out; }
+  @keyframes viewIn { from { opacity:0; } to { opacity:1; } }
+
+  /* ---------- Стартовая страница ---------- */
+  #start { position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center;
+           overflow:hidden; z-index:5; font-family:'Segoe UI', Arial, sans-serif;
+           --s-input-bg:#1b1d24; --s-input-border:#2f3340; --s-input-color:#e8eaed; --s-focus:#ff2e55;
+           --s-drop-bg:#16181f; --s-drop-border:#2a2e3a; --s-drop-hover:#242834; --s-drop-text:#e5e7eb;
+           --s-tile-bg:#1b1d24; --s-tile-border:#2a2e3a; --s-tile-hover:#242834; --s-tile-text:#e5e7eb; }
+  #start.show { display:flex; }
+  #particles { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; }
+  #start > :not(canvas) { position:relative; z-index:1; }
+  #start h1 { display:flex; font-family:'Google Sans','Product Sans','Segoe UI Variable Display','Segoe UI',Arial,sans-serif;
+              font-size:clamp(60px, 12vh, 92px); font-weight:500; line-height:1; letter-spacing:-.04em;
+              margin:0 0 clamp(20px, 4vh, 34px); user-select:none; }
+  #start h1 span { display:inline-block; text-shadow:0 4px 24px rgba(0,0,0,.30); animation:gWave 5.5s ease-in-out infinite; }
+  #start h1 span:nth-child(1) { color:#5b9bff; }
+  #start h1 span:nth-child(2) { color:#f2655a; animation-delay:.25s; }
+  #start h1 span:nth-child(3) { color:#fbc93d; animation-delay:.5s; }
+  #start h1 span:nth-child(4) { color:#5b9bff; animation-delay:.75s; }
+  #start h1 span:nth-child(5) { color:#43c56f; animation-delay:1s; }
+  #start h1 span:nth-child(6) { color:#f2655a; animation-delay:1.25s; }
+  @keyframes gWave { 0%, 100% { transform:translateY(0); } 50% { transform:translateY(-5px); } }
+  .search-box { position:relative; width:100%; max-width:580px; padding:0 16px; }
+  #start-search { width:100%; padding:13px 22px 13px 48px; font-size:15px; border-radius:26px; border:1px solid var(--s-input-border);
+                  background:var(--s-input-bg); backdrop-filter:blur(12px); color:var(--s-input-color); outline:none;
+                  box-shadow:0 4px 16px rgba(0,0,0,.14); transition:all .18s ease; user-select:text; }
+  .search-box .s-ico { position:absolute; left:36px; top:50%; transform:translateY(-50%); color:var(--s-input-color); opacity:.5;
+                       display:flex; pointer-events:none; z-index:2; }
+  #start-search.has-suggest { border-radius:22px 22px 8px 8px; }
+  #start-search:focus { border-color:var(--s-focus); box-shadow:0 8px 30px rgba(0,0,0,.28); }
+  .search-box .sug-list { top:52px; left:16px; right:16px; background:var(--s-drop-bg); border-color:var(--s-drop-border);
+                          backdrop-filter:blur(16px); }
+  .search-box .sug-item { color:var(--s-drop-text); }
+  .search-box .sug-item:hover, .search-box .sug-item.active { background:var(--s-drop-hover); }
+  #tiles { display:flex; flex-wrap:wrap; justify-content:center; gap:14px; max-width:640px; margin-top:34px; padding:0 16px; }
+  .tile { position:relative; width:92px; height:86px; border-radius:16px; background:var(--s-tile-bg);
+          border:1px solid var(--s-tile-border); backdrop-filter:blur(10px); display:flex; flex-direction:column;
+          align-items:center; justify-content:center; gap:8px; color:var(--s-tile-text); font-size:12px; cursor:pointer;
+          transition:transform .12s ease, background .12s ease; }
+  .tile:hover { transform:translateY(-2px); background:var(--s-tile-hover); }
+  .tile .ico { width:34px; height:34px; border-radius:10px; display:flex; align-items:center; justify-content:center;
+               font-weight:700; font-size:16px; color:#fff; overflow:hidden; }
+  .tile .ico img { width:22px; height:22px; display:block; }
+  .tile .name { max-width:80px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tile .del { position:absolute; top:4px; right:6px; display:none; font-size:11px; opacity:.65; padding:1px 5px; border-radius:6px; }
+  .tile:hover .del { display:block; }
+  .tile .del:hover { opacity:1; background:rgba(255,46,85,.35); }
+  .tile.add .plus { font-size:28px; line-height:34px; opacity:.7; }
+  #add-box { display:none; width:100%; max-width:440px; margin-top:16px; padding:0 16px; }
+  #add-input { width:100%; padding:11px 18px; font-size:14px; border-radius:22px; border:1px solid var(--s-input-border);
+               background:var(--s-input-bg); color:var(--s-input-color); outline:none; user-select:text; }
+  #add-input:focus { border-color:var(--s-focus); }
+
+  /* ---------- Диалоги ---------- */
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:center; justify-content:center; z-index:100; }
+  .modal.show { display:flex; }
+  .dlg { background:var(--panel); color:var(--panel-text); border:1px solid var(--panel-border); border-radius:16px;
+         display:flex; flex-direction:column; max-height:calc(100vh - 40px); overflow:hidden; }
+  .dlg-top { display:flex; align-items:center; padding:14px 16px 8px 20px; }
+  .dlg-title { flex:1; font-size:19px; font-weight:700; }
+  .dlg-x { width:32px; height:32px; border:none; border-radius:10px; background:transparent; color:var(--panel-text);
+           display:flex; align-items:center; justify-content:center; }
+  .dlg-x:hover { background:var(--panel-row-hover); }
+  .dlg-body { flex:1; overflow-y:auto; padding:6px 16px 10px; display:flex; flex-direction:column; gap:12px; }
+  .dlg-body::-webkit-scrollbar, .hist-list::-webkit-scrollbar { width:8px; }
+  .dlg-body::-webkit-scrollbar-thumb, .hist-list::-webkit-scrollbar-thumb { background:#353946; border-radius:4px; }
+  .dlg-bottom { display:flex; gap:10px; padding:10px 16px 16px; }
+
+  /* Настройки (всегда тёмные, как в Python-версии) */
+  #settings { width:500px; --accent:#ff2e55; }
+  .card { background:#1d1f26; border:1px solid #2b2e38; border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:10px; }
+  .sec { font-size:12px; font-weight:700; color:#cbd5e1; letter-spacing:.4px; }
+  .note { color:#9ca3af; font-size:11px; line-height:1.4; }
+  .line { display:flex; align-items:center; gap:12px; }
+  .line > .grow { flex:1; }
+  .lbl { font-size:12px; color:#e5e7eb; }
+  .lbl-b { font-size:13px; font-weight:600; color:#fff; }
+  .chips { display:flex; gap:8px; }
+  .chip { flex:1; background:#252832; color:#e5e7eb; border:1px solid #353946; border-radius:8px; padding:7px 11px;
+          font-size:12px; font-weight:600; }
+  .chip:hover { background:#2e323f; color:#fff; }
+  .chip.on { background:color-mix(in srgb, var(--accent) 25%, #15161b); color:#fff; border-color:var(--accent); font-weight:700; }
+  .abtn { background:#252832; color:#f3f4f6; border:1px solid #353946; border-radius:8px; padding:8px 12px; font-size:12px; }
+  .abtn:hover { background:#2f3340; }
+  #snd-list { display:flex; flex-direction:column; gap:6px; }
+  .snd { display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid #2b2e38; border-radius:8px; background:#14161c;
+         font-size:12px; color:#e5e7eb; cursor:pointer; }
+  .snd:hover { background:#1b1e26; }
+  .snd.on { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 18%, #14161c); }
+  .snd .nm { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .snd .tag { font-size:10px; color:#9ca3af; }
+  .snd .rm { border:none; background:transparent; color:#9ca3af; font-size:13px; padding:2px 6px; border-radius:5px; }
+  .snd .rm:hover { background:rgba(255,46,85,.25); color:#fff; }
+  .abtn.on { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 25%, #15161b); }
+  #btn-save { flex:1; background:var(--accent); color:#fff; border:none; border-radius:10px; padding:10px 14px; font-size:13px; font-weight:700; }
+  #btn-save:hover { box-shadow:inset 0 0 0 1px #fff; }
+  .danger { background:#2a151a; color:#fda4af; border:1px solid #59202b; border-radius:8px; padding:7px 12px; font-size:12px; }
+  .danger:hover { background:#3d1b23; }
+  .val { color:var(--accent); font-size:12px; font-weight:700; }
+  select, .hk { background:#14161c; color:#f3f4f6; border:1px solid #353946; border-radius:8px; padding:6px 10px; font-size:12px; outline:none; }
+  select:focus, .hk:focus { border-color:var(--accent); }
+  .hk { flex:1; user-select:none; }
+  input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:5px; background:#2b2e38; border-radius:3px; outline:none; margin:8px 0 4px; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:14px; height:14px; border-radius:50%; background:#fff; cursor:pointer; }
+  .sw { position:relative; width:40px; height:22px; flex:none; }
+  .sw input { opacity:0; width:0; height:0; }
+  .sw span { position:absolute; inset:0; background:#353946; border-radius:11px; cursor:pointer; transition:background .15s; }
+  .sw span::after { content:""; position:absolute; left:3px; top:3px; width:16px; height:16px; border-radius:50%; background:#fff; transition:transform .15s; }
+  .sw input:checked + span { background:var(--accent); }
+  .sw input:checked + span::after { transform:translateX(18px); }
+  .colors { display:flex; align-items:center; gap:7px; }
+  .swatch { width:22px; height:22px; border-radius:50%; border:2px solid transparent; padding:0; }
+  .swatch.on { border-color:#fff; }
+  .swatch.custom { background:conic-gradient(red,yellow,lime,aqua,blue,magenta,red); }
+  .preview { width:54px; height:38px; border-radius:8px; border:1px solid #353946; background:#14161c center/cover no-repeat; flex:none; }
+  .fname { flex:1; font-size:12px; color:#cbd5e1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  /* Выбор цвета */
+  #picker { width:300px; padding:16px; gap:12px; --accent:#ff2e55; }
+  #sv { width:268px; height:170px; border-radius:10px; cursor:crosshair; }
+  #hue { width:268px; height:16px; border-radius:8px; cursor:pointer; }
+  .pk-row { display:flex; gap:10px; align-items:center; }
+  #pk-prev { width:38px; height:34px; border-radius:8px; border:1px solid #353946; flex:none; }
+  #pk-hex { flex:1; background:#14161c; color:#f3f4f6; border:1px solid #353946; border-radius:8px; padding:8px 10px; font-size:13px; outline:none; user-select:text; }
+  #pk-hex:focus { border-color:var(--accent); }
+
+  /* История */
+  #history { width:640px; height:min(640px, calc(100vh - 60px)); }
+  #hist-search { margin:0 16px 8px; background:var(--panel-row); color:var(--panel-text); border:1px solid var(--panel-border);
+                 border-radius:10px; padding:9px 14px; font-size:13px; outline:none; user-select:text; }
+  #hist-search:focus { border-color:var(--accent); }
+  .hist-list { flex:1; overflow-y:auto; padding:0 12px; }
+  .hist-head { font-size:11px; font-weight:700; color:var(--panel-muted); padding:10px 8px 4px; letter-spacing:.4px; text-transform:uppercase; }
+  .hist-row { display:flex; align-items:center; gap:12px; padding:8px; border-radius:10px; cursor:pointer; }
+  .hist-row:hover { background:var(--panel-row-hover); }
+  .hist-av { width:30px; height:30px; border-radius:9px; flex:none; display:flex; align-items:center; justify-content:center;
+             font-weight:700; font-size:13px; color:#fff; overflow:hidden; }
+  .hist-av img { width:18px; height:18px; }
+  .hist-mid { flex:1; min-width:0; }
+  .hist-t { font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hist-u { font-size:11px; color:var(--panel-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hist-time { font-size:11px; color:var(--panel-muted); }
+  .hist-del { width:24px; height:24px; border:none; background:transparent; color:var(--panel-muted); border-radius:8px; display:none; align-items:center; justify-content:center; }
+  .hist-row:hover .hist-del { display:flex; }
+  .hist-del:hover { background:rgba(255,46,85,.25); color:#fff; }
+  #hist-empty { text-align:center; color:var(--panel-muted); padding:60px 0; font-size:14px; }
+  #hist-count { font-size:12px; color:var(--panel-muted); padding:4px 0 0 10px; }
+
+  /* Контекстное меню вкладки */
+  #ctx { position:fixed; display:none; background:var(--pop-bg); border:1px solid var(--pop-border); border-radius:8px; padding:4px; z-index:200; min-width:170px; }
+  #ctx.show { display:block; }
+  #ctx div { padding:7px 14px; border-radius:5px; font-size:13px; color:var(--pop-text); cursor:pointer; }
+  #ctx div:hover { background:var(--pop-hover); }
+  #ctx hr { border:none; border-top:1px solid var(--pop-border); margin:4px 2px; }
+  #ctx div.dis { opacity:.4; pointer-events:none; }
+  #ctx { min-width:230px; box-shadow:0 14px 32px rgba(0,0,0,.45); }
+
+  /* ---------- Запросы разрешений (карточка слева сверху) ---------- */
+  #perm-stack { position:fixed; top:84px; left:14px; z-index:300; display:flex; flex-direction:column; gap:10px; pointer-events:none; }
+  .perm { pointer-events:auto; width:372px; padding:12px 14px; border-radius:14px; color:var(--pop-text);
+          background:color-mix(in srgb, var(--accent) 20%, var(--pop-bg));
+          border:1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+          box-shadow:0 14px 34px rgba(0,0,0,.45);
+          backdrop-filter:blur(14px); animation:permIn .28s cubic-bezier(.2,.9,.3,1.2) both; }
+  .perm.out { animation:permOut .18s ease-in both; }
+  @keyframes permIn { from { opacity:0; transform:translateY(-14px) scale(.97); } to { opacity:1; transform:none; } }
+  @keyframes permOut { to { opacity:0; transform:translateY(-10px) scale(.98); } }
+  .perm-top { display:flex; align-items:flex-start; gap:10px; }
+  .perm-ico { width:28px; height:28px; border-radius:9px; flex:none; display:flex; align-items:center; justify-content:center;
+              background:color-mix(in srgb, var(--accent) 38%, transparent); color:#fff; }
+  .perm-txt { flex:1; min-width:0; font-size:12.5px; line-height:1.4; user-select:none; padding-top:1px; }
+  .perm-txt b { display:block; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .perm-x { width:22px; height:22px; flex:none; border:none; border-radius:7px; background:transparent; color:var(--pop-text);
+            opacity:.6; display:flex; align-items:center; justify-content:center; padding:0; }
+  .perm-x:hover { opacity:1; background:color-mix(in srgb, var(--pop-text) 14%, transparent); }
+  .perm-btns { display:flex; gap:6px; margin-top:11px; }
+  .perm-btns button { flex:1; height:28px; padding:0 6px; border-radius:9px; font-size:11.5px; font-weight:600; white-space:nowrap;
+                      border:1px solid color-mix(in srgb, var(--pop-text) 18%, transparent);
+                      background:color-mix(in srgb, var(--pop-text) 8%, transparent); color:var(--pop-text); }
+  .perm-btns button:hover { background:color-mix(in srgb, var(--pop-text) 16%, transparent); }
+  .perm-btns button.main { background:var(--accent); border-color:transparent; color:#fff; }
+  .perm-btns button.main:hover { filter:brightness(1.12); background:var(--accent); }
+
+  /* ---------- Щит AD (блокировщик рекламы) ---------- */
+  #adbtn { min-width:40px; }
+  #adbtn .sh-fill { fill:color-mix(in srgb, var(--accent) 30%, transparent); stroke:var(--accent); }
+  #adbtn text { fill:var(--icon); font:800 8.6px 'Segoe UI',Arial,sans-serif; letter-spacing:.2px; }
+  #adbtn:not(.off) svg { filter:drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 65%, transparent)); }
+  #adbtn.off .sh-fill { fill:none; stroke:var(--txt-off); }
+  #adbtn.off text { fill:var(--txt-off); }
+  #adbtn .sh-off { stroke:var(--txt-off); }
+
+  /* ---------- Полоска загрузки страницы ---------- */
+  #loadbar { position:absolute; left:0; bottom:-1px; height:2px; width:0; opacity:0; pointer-events:none; z-index:5;
+             background:var(--accent); box-shadow:0 0 8px var(--accent); }
+  /* ---------- Загрузки ---------- */
+  #dl-btn { position:relative; }
+  #dl-btn .dl-prog { position:absolute; left:9px; right:9px; bottom:2px; height:2px; border-radius:1px; display:none; overflow:hidden;
+                     background:color-mix(in srgb, var(--icon) 22%, transparent); }
+  #dl-btn.busy .dl-prog { display:block; }
+  #dl-btn .dl-prog i { display:block; height:100%; width:0; background:var(--accent); transition:width .25s linear; }
+  #dl-panel { position:fixed; top:84px; right:10px; width:390px; max-height:calc(100vh - 110px); display:none; flex-direction:column;
+              background:var(--pop-bg); color:var(--pop-text); border:1px solid var(--pop-border); border-radius:14px;
+              box-shadow:0 14px 34px rgba(0,0,0,.45); z-index:250; overflow:hidden; }
+  .dl-head { padding:12px 16px 6px; font-size:15px; font-weight:700; }
+  #dl-list { flex:1; overflow-y:auto; padding:4px 8px; min-height:60px; }
+  #dl-list::-webkit-scrollbar { width:8px; }
+  #dl-list::-webkit-scrollbar-thumb { background:color-mix(in srgb, var(--pop-text) 22%, transparent); border-radius:4px; }
+  .dl-empty { text-align:center; padding:26px 0; font-size:13px; opacity:.6; }
+  .dl-row { padding:9px 10px; border-radius:10px; display:flex; flex-direction:column; gap:6px; }
+  .dl-row:hover { background:var(--pop-hover); }
+  .dl-top { display:flex; align-items:center; gap:8px; }
+  .dl-name { flex:1; min-width:0; font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dl-x { width:22px; height:22px; flex:none; border:none; border-radius:7px; background:transparent; color:inherit; opacity:.55;
+          display:flex; align-items:center; justify-content:center; padding:0; }
+  .dl-x:hover { opacity:1; background:color-mix(in srgb, var(--pop-text) 14%, transparent); }
+  .dl-sub { font-size:11.5px; opacity:.65; }
+  .dl-bar { height:4px; border-radius:2px; overflow:hidden; background:color-mix(in srgb, var(--pop-text) 14%, transparent); }
+  .dl-bar i { display:block; height:100%; width:0; background:var(--accent); border-radius:2px; transition:width .25s linear; }
+  .dl-bar.ind i { width:35% !important; animation:dlInd 1.1s ease-in-out infinite alternate; }
+  @keyframes dlInd { from { transform:translateX(0); } to { transform:translateX(185%); } }
+  .dl-btns { display:flex; gap:6px; }
+  .dl-btns button, .dl-foot button { height:26px; padding:0 11px; border-radius:8px; font-size:11.5px; font-weight:600; color:var(--pop-text);
+          border:1px solid color-mix(in srgb, var(--pop-text) 18%, transparent); background:color-mix(in srgb, var(--pop-text) 8%, transparent); }
+  .dl-btns button:hover, .dl-foot button:hover { background:color-mix(in srgb, var(--pop-text) 16%, transparent); }
+  .dl-foot { display:flex; gap:8px; padding:8px 12px 12px; border-top:1px solid var(--pop-border); }
+
+  /* ---------- Страница ошибки / падения вкладки ---------- */
+  #errpage { position:absolute; inset:0; display:none; align-items:center; justify-content:center; background:var(--win); z-index:6; padding:24px; overflow:auto; }
+  .err-card { max-width:460px; display:flex; flex-direction:column; align-items:center; text-align:center; gap:10px; user-select:text; }
+  .err-ico { width:84px; height:84px; border-radius:42px; display:flex; align-items:center; justify-content:center; margin-bottom:6px;
+             color:var(--accent); background:color-mix(in srgb, var(--accent) 14%, transparent); }
+  .err-card h2 { margin:0; font-size:22px; font-weight:700; color:var(--text); }
+  .err-card p { margin:0; font-size:13.5px; line-height:1.5; color:var(--txt-off); }
+  .err-url { font-size:12.5px; color:var(--text); opacity:.85; word-break:break-all; }
+  .err-code { font-size:11px; color:var(--txt-off); opacity:.7; }
+  .err-btns { display:flex; gap:10px; margin-top:12px; }
+  .err-btns button { height:36px; padding:0 20px; border-radius:18px; font-size:13px; font-weight:600; border:1px solid var(--input-border); background:var(--input); color:var(--text); }
+  .err-btns button:hover { background:var(--hover); }
+  .err-btns button.main { background:var(--accent); border-color:transparent; color:#fff; }
+  .err-btns button.main:hover { filter:brightness(1.1); background:var(--accent); }
+
+  /* ---------- Подсказка внизу (масштаб, «файл загружен») ---------- */
+  #toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); display:none; z-index:500; padding:9px 18px; border-radius:20px;
+           font-size:13px; background:var(--pop-bg); color:var(--pop-text); border:1px solid var(--pop-border); box-shadow:0 10px 28px rgba(0,0,0,.45); }
+
+  /* ---------- Полный экран (F11 / видео на весь экран) ---------- */
+  body.fs #tabstrip, body.fs #toolbar { display:none; }
+  #fs-edge { display:none; position:fixed; top:0; left:0; right:0; height:6px; z-index:390; }
+  body.fs:not(.fs-html):not(.peek) #fs-edge { display:block; }
+  body.fs.peek:not(.fs-html) #tabstrip { display:flex; position:fixed; top:0; left:0; right:0; z-index:400; }
+  body.fs.peek:not(.fs-html) #toolbar { display:flex; position:fixed; top:40px; left:0; right:0; z-index:400; }
+  /* ---------- Замок и домен в адресной строке ---------- */
+  #url-lock { position:absolute; left:11px; top:50%; transform:translateY(-50%); display:none; z-index:2; color:var(--icon); }
+  #url-wrap.has-lock #url-lock { display:flex; }
+  #url-wrap.has-lock #address { padding-left:34px; }
+  #url-lock.k-insecure { color:#f59e0b; }
+  #url-lock.k-danger { color:#ef4444; }
+  #url-lock.k-file { opacity:.7; }
+  #url-view { position:absolute; left:0; right:0; top:1px; bottom:1px; display:none; align-items:center; padding:0 14px; pointer-events:none; font-size:13px; }
+  #url-wrap.has-lock #url-view { padding-left:34px; }
+  #url-wrap.show-view #url-view { display:flex; }
+  #url-wrap.show-view #address { color:transparent; }
+  .u-in { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .u-host { color:var(--text); }
+  .u-rest { color:var(--txt-off); }
+  .u-warn { color:#f59e0b; font-weight:600; margin-right:8px; }
+  .u-warn.danger { color:#ef4444; }
+
+  /* ---------- Поиск по странице (Ctrl+F) ---------- */
+  #findbar { position:fixed; top:84px; right:16px; display:none; align-items:center; gap:6px; padding:6px 8px; z-index:260;
+             background:var(--pop-bg); color:var(--pop-text); border:1px solid var(--pop-border); border-radius:12px; box-shadow:0 12px 28px rgba(0,0,0,.45); }
+  #findbar.show { display:flex; }
+  body.fs #findbar { top:12px; }
+  #find-input { width:200px; height:28px; border-radius:8px; border:1px solid var(--input-border); background:var(--input); color:var(--text);
+                padding:0 10px; font-size:13px; outline:none; user-select:text; }
+  #find-input:focus { border-color:var(--focus); }
+  #find-count { min-width:46px; text-align:center; font-size:12px; opacity:.75; }
+  .fbtn { width:28px; height:28px; border:none; border-radius:8px; background:transparent; color:inherit; display:flex; align-items:center; justify-content:center; }
+  .fbtn:hover { background:var(--pop-hover); }
+
+  /* ---------- Перетаскивание вкладки ---------- */
+  .tab.dragging { transition:none; z-index:5; position:relative; opacity:.92; cursor:grabbing; }
+
+  /* ---------- Исключения рекламы, пароли ---------- */
+  .ta { width:100%; min-height:64px; resize:vertical; background:var(--panel-row); color:var(--panel-text); border:1px solid var(--panel-border);
+        border-radius:10px; padding:8px 10px; font-size:12px; font-family:inherit; outline:none; user-select:text; }
+  .ta:focus { border-color:var(--accent); }
+  #pwdlg { width:620px; height:min(600px, calc(100vh - 60px)); }
+  #pw-search { margin:0 16px 8px; background:var(--panel-row); color:var(--panel-text); border:1px solid var(--panel-border);
+               border-radius:10px; padding:9px 14px; font-size:13px; outline:none; user-select:text; }
+  #pw-search:focus { border-color:var(--accent); }
+  #pw-list { flex:1; overflow-y:auto; padding:0 12px; }
+  #pw-list::-webkit-scrollbar { width:8px; }
+  #pw-list::-webkit-scrollbar-thumb { background:#353946; border-radius:4px; }
+  .pw-row { display:flex; align-items:center; gap:8px; padding:8px; border-radius:10px; }
+  .pw-row:hover { background:var(--panel-row-hover); }
+  .pw-mid { flex:1; min-width:0; }
+  .pw-host { font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pw-user { font-size:12px; color:var(--panel-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; user-select:text; }
+  .pw-row .abtn { padding:6px 10px; }
+  #pw-empty { text-align:center; color:var(--panel-muted); padding:60px 0; font-size:14px; }
+  #pw-count { font-size:12px; color:var(--panel-muted); padding:4px 0 0 10px; }
+</style>
+</head>
+<body>
+
+  <div id="tabstrip">
+    <div id="tabs"></div>
+    <button id="new-tab" title="Новая вкладка" data-icon="plus" data-size="15"></button>
+    <div id="strip-spacer"></div>
+    <button class="wbtn" id="w-min" title="Свернуть" data-icon="minimize" data-size="13"></button>
+    <button class="wbtn" id="w-max" title="Развернуть / Восстановить" data-icon="maximize" data-size="12"></button>
+    <button class="wbtn" id="w-close" title="Закрыть" data-icon="close" data-size="13"></button>
+  </div>
+
+  <div id="toolbar">
+    <button class="nbtn" id="back" title="Назад" data-icon="back" data-size="16"></button>
+    <button class="nbtn" id="forward" title="Вперёд" data-icon="forward" data-size="16"></button>
+    <button class="nbtn" id="reload" title="Обновить страницу" data-icon="reload" data-size="16"></button>
+    <button class="nbtn" id="home" title="Домой" data-icon="home" data-size="16"></button>
+    <div id="url-wrap">
+      <span id="url-lock"></span>
+      <input id="address" type="text" placeholder="Поиск в Google или введите URL..." autocomplete="off" spellcheck="false">
+      <div id="url-view"></div>
+      <div id="url-sug" class="sug-list"></div>
+    </div>
+    <button class="nbtn" id="adbtn" title="Блокировщик рекламы"></button>
+    <button class="nbtn" id="dl-btn" title="Загрузки"><span data-icon="download" data-size="16" style="display:flex"></span><span class="dl-prog"><i></i></span></button>
+    <button class="nbtn" id="history-btn" title="История посещений" data-icon="history" data-size="16"></button>
+    <button class="nbtn" id="settings-btn" title="Настройки" data-icon="settings" data-size="16"></button>
+    <div id="loadbar"></div>
+  </div>
+
+  <div id="views">
+    <div id="start">
+      <canvas id="particles" aria-hidden="true"></canvas>
+      <h1><span>G</span><span>o</span><span>o</span><span>g</span><span>l</span><span>e</span></h1>
+      <div class="search-box">
+        <span class="s-ico" data-icon="search" data-size="16"></span>
+        <input id="start-search" type="text" placeholder="Поиск в Google или адрес сайта" autocomplete="off" spellcheck="false">
+        <div id="start-sug" class="sug-list"></div>
+      </div>
+      <div id="tiles"></div>
+      <div id="add-box"><input id="add-input" type="text" placeholder="Вставь ссылку — добавится сама (или Enter)" autocomplete="off"></div>
+    </div>
+    <div id="errpage"></div>
+  </div>
+
+  <!-- Настройки -->
+  <div class="modal" id="settings-modal">
+    <div class="dlg" id="settings">
+      <div class="dlg-top"><div class="dlg-title">Настройки</div><button class="dlg-x" id="settings-x" data-icon="close" data-size="14"></button></div>
+      <div class="dlg-body">
+
+        <div class="card">
+          <div class="sec">ТЕМА И ЦВЕТ БРАУЗЕРА</div>
+          <div class="chips">
+            <button class="chip" data-theme="dark">Тёмная</button>
+            <button class="chip" data-theme="light">Светлая</button>
+            <button class="chip" data-theme="custom">Свой стиль</button>
+          </div>
+          <div class="line" id="row-browser-color"><span class="lbl grow">Цвет браузера</span><div class="colors" id="ctl-browser-color"></div></div>
+          <div class="note" id="note-theme">Выбери любой оттенок — шапка, вкладки, поиск, настройки и страницы подстроятся под него.</div>
+        </div>
+
+        <div class="card" id="card-bg">
+          <div class="sec">ОБОИ СТАРТОВОЙ СТРАНИЦЫ (ПО ЖЕЛАНИЮ)</div>
+          <div class="note">Работает в режиме «Свой стиль». Лучше всего подходят фото 1920×1080 и больше.</div>
+          <div class="line">
+            <div class="preview" id="bg-preview"></div>
+            <div class="fname" id="bg-name">Фото не выбрано</div>
+            <button class="abtn" id="bg-pick">Выбрать фото</button>
+            <button class="abtn" id="bg-clear">Убрать</button>
+          </div>
+          <input type="file" id="bg-file" accept="image/*" style="display:none">
+          <div>
+            <div class="line"><span class="lbl grow">Затемнение фото</span><span class="val" id="v-bg_dim"></span></div>
+            <input type="range" data-key="bg_dim" min="0" max="85">
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="sec">АНИМАЦИЯ ФОНА — ЧАСТИЦЫ</div>
+          <div class="line"><span class="lbl grow">Включить анимацию частиц</span><label class="sw"><input type="checkbox" data-key="particles_enabled"><span></span></label></div>
+          <div class="line"><span class="lbl grow">Вид частиц</span>
+            <select id="p-type">
+              <option value="dots">•  Точки</option>
+              <option value="stars">✦  Звёзды</option>
+              <option value="snow">❄  Снежинки</option>
+              <option value="mixed">✧  Смешанный режим</option>
+              <option value="off">○  Выключено</option>
+            </select>
+          </div>
+          <div><div class="line"><span class="lbl grow">Количество частиц</span><span class="val" id="v-particles_count"></span></div><input type="range" data-key="particles_count" min="10" max="260"></div>
+          <div><div class="line"><span class="lbl grow">Скорость движения</span><span class="val" id="v-particles_speed"></span></div><input type="range" data-key="particles_speed" min="1" max="10"></div>
+          <div><div class="line"><span class="lbl grow">Размер частиц</span><span class="val" id="v-particles_size"></span></div><input type="range" data-key="particles_size" min="1" max="6"></div>
+          <div><div class="line"><span class="lbl grow">Прозрачность</span><span class="val" id="v-particles_opacity"></span></div><input type="range" data-key="particles_opacity" min="10" max="100"></div>
+          <div class="line"><span class="lbl grow">Цвет частиц</span><button class="abtn" id="p-auto">✨ Под цвет темы</button></div>
+          <div class="colors" id="ctl-particle-color"></div>
+          <div class="line"><span class="lbl grow">Мягкое свечение</span><label class="sw"><input type="checkbox" data-key="particles_glow"><span></span></label></div>
+          <div class="line"><span class="lbl grow">Фон и частицы на странице поиска Google</span><label class="sw"><input type="checkbox" data-key="google_skin"><span></span></label></div>
+          <div class="note">Анимация отображается только на новой вкладке и не затрагивает открытые сайты.</div>
+        </div>
+
+        <div class="card">
+          <div class="sec">ЗВУКИ НАЖАТИЯ КЛАВИШ</div>
+          <div class="line"><div class="grow"><div class="lbl-b">Звуки при печати</div><div class="note">Работают в адресной строке и на открытых сайтах. Нажми на звук в списке — услышишь его.</div></div><label class="sw"><input type="checkbox" data-key="keysound_on"><span></span></label></div>
+          <div id="snd-list"></div>
+          <div class="line"><button class="abtn" id="snd-add">＋ Добавить свой звук</button><input type="file" id="snd-file" accept="audio/*" multiple style="display:none"></div>
+          <div><div class="line"><span class="lbl grow">Длительность звука</span><span class="val" id="v-keysound_ms"></span></div><input type="range" data-key="keysound_ms" min="20" max="1000" step="10"></div>
+          <div><div class="line"><span class="lbl grow">Громкость</span><span class="val" id="v-keysound_vol"></span></div><input type="range" data-key="keysound_vol" min="5" max="100"></div>
+          <div class="note">Свои звуки: mp3, wav, ogg (до 5 МБ). Если звук длиннее выбранной длительности, он плавно обрежется.</div>
+        </div>
+
+        <div class="card">
+          <div class="sec">ЭКОНОМИЯ ОЗУ И ПРОЦЕССОРА</div>
+          <div class="line"><div class="grow"><div class="lbl-b">Эко-режим</div><div class="note">Без автоплея видео, без анимаций на сайтах, без WebGL. Заметно разгружает процессор.</div></div><label class="sw"><input type="checkbox" data-key="eco_mode"><span></span></label></div>
+          <div class="line"><div class="grow"><div class="lbl-b">Не грузить картинки</div><div class="note">Работает вместе с эко-режимом. Страницы открываются быстрее и весят меньше.</div></div><label class="sw"><input type="checkbox" data-key="eco_no_images"><span></span></label></div>
+          <div class="line"><div class="grow"><div class="lbl-b">Усыплять вкладки при сворачивании (экономия памяти)</div><div class="note">Вкладки, где хоть раз играло видео или музыка, никогда не выгружаются. Остальные выгружаются из памяти.</div></div><label class="sw"><input type="checkbox" data-key="freeze_on_minimize"><span></span></label></div>
+          <div class="line"><div class="grow"><div class="lbl-b">Усыплять вкладки, которыми давно не пользуешься</div><div class="note">Вкладка выгружается из памяти и не нагружает компьютер. При возврате на неё страница загрузится заново. Вкладки, где играло видео или музыка, не трогаются.</div></div><label class="sw"><input type="checkbox" data-key="auto_sleep"><span></span></label></div>
+          <div><div class="line"><span class="lbl grow">Через сколько минут без захода</span><span class="val" id="v-sleep_minutes"></span></div><input type="range" data-key="sleep_minutes" min="5" max="120" step="5"></div>
+          <div class="note">Эко-режим применится к открытым вкладкам после их обновления.</div>
+        </div>
+
+        <div class="card">
+          <div class="sec">РЕКЛАМА И РАЗРЕШЕНИЯ САЙТОВ</div>
+          <div class="line"><div class="grow"><div class="lbl-b">Блокировщик рекламы</div><div class="note">Режет рекламные и трекинговые запросы на всех сайтах, прячет оставшиеся рекламные блоки, а на YouTube убирает рекламу в видео и на страницах. Применится после обновления вкладки.</div></div><label class="sw"><input type="checkbox" data-key="adblock"><span></span></label></div>
+          <div><div class="lbl-b">Сайты-исключения</div><div class="note">Если блокировка что-то ломает, впиши сайт сюда (по одному в строке, например example.com). Быстрее: правая кнопка мыши на щите AD, пока открыт нужный сайт. Нажми «Применить».</div></div>
+          <textarea class="ta" id="ad-allow" spellcheck="false" placeholder="example.com"></textarea>
+          <div class="line"><div class="grow"><div class="lbl-b">Запомненные разрешения</div><div class="note">Камера, микрофон, геолокация и уведомления, которые ты разрешил или запретил «на этом сайте».</div></div><button class="abtn" id="perm-reset">Сбросить</button></div>
+        </div>
+
+        <div class="card">
+          <div class="sec">ПАРОЛИ</div>
+          <div class="line"><div class="grow"><div class="lbl-b">Предлагать сохранять пароли</div><div class="note" id="pw-note">Пароли шифруются средствами Windows и хранятся только на этом компьютере.</div></div><label class="sw"><input type="checkbox" data-key="passwords_on"><span></span></label></div>
+          <div class="line"><div class="grow"><div class="lbl-b">Сохранённые пароли</div><div class="note">Посмотреть, скопировать или удалить. В файл переноса настроек пароли не попадают. При удалении браузера они стираются.</div></div><button class="abtn" id="pw-open">Открыть список</button></div>
+        </div>
+
+        <div class="card">
+          <div class="sec">ПЕРЕВОД СТРАНИЦ</div>
+          <div class="line"><div class="grow"><div class="lbl-b">Предлагать перевод на русский</div><div class="note">Если сайт на другом языке, сверху слева появится вопрос. Перевести можно и вручную: правая кнопка мыши на странице → «Перевести на русский». Текст страницы отправляется в Google Translate.</div></div><label class="sw"><input type="checkbox" data-key="translate_offer"><span></span></label></div>
+        </div>
+
+        <div class="card">
+          <div class="sec">ДАННЫЕ БРАУЗЕРА</div>
+          <div class="line"><div class="grow"><div class="lbl-b">Кэш</div><div class="note">Временные файлы сайтов. Безопасно: сайты просто загрузятся заново.</div></div><button class="abtn" id="clear-cache">Очистить</button></div>
+          <div class="line"><div class="grow"><div class="lbl-b">Куки и данные сайтов</div><div class="note">Ты выйдешь из аккаунтов на сайтах. История и настройки браузера останутся.</div></div><button class="danger" id="clear-site">Очистить</button></div>
+          <div class="lbl-b">Перенос настроек</div>
+          <div class="note">Настройки, плитки, история и масштаб сайтов сохраняются в файл и загружаются обратно. Пригодится перед удалением браузера или для другого компьютера. Обои и свои звуки не переносятся.</div>
+          <div class="line"><button class="abtn" id="exp-btn" style="flex:1">Сохранить в файл</button><button class="abtn" id="imp-btn" style="flex:1">Загрузить из файла</button></div>
+        </div>
+
+        <div class="card">
+          <div class="sec">ВКЛАДКИ</div>
+          <div class="line"><div class="grow"><div class="lbl-b">Восстанавливать вкладки при запуске</div><div class="note">Вкладки из прошлого раза вернутся, но загрузятся только когда на них нажмёшь.</div></div><label class="sw"><input type="checkbox" data-key="restore_session"><span></span></label></div>
+          <div class="lbl-b">Вернуть закрытую вкладку</div>
+          <div class="note">Нажми в поле и сделай свою комбинацию (лучше с Ctrl или Alt). Пока пусто — клавиша не назначена.</div>
+          <div class="line"><input class="hk" id="hk" readonly placeholder="Нажми комбинацию..."><button class="abtn" id="hk-clear">Сбросить</button></div>
+        </div>
+
+      </div>
+      <div class="dlg-bottom">
+        <button class="danger" id="btn-clear-hist">Сбросить историю</button>
+        <button id="btn-save">Применить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Выбор цвета -->
+  <div class="modal" id="picker-modal" style="z-index:150">
+    <div class="dlg" id="picker">
+      <div class="lbl-b" id="pk-title">Выбор цвета</div>
+      <canvas id="sv" width="268" height="170"></canvas>
+      <canvas id="hue" width="268" height="16"></canvas>
+      <div class="pk-row"><div id="pk-prev"></div><input id="pk-hex" maxlength="7" spellcheck="false"></div>
+      <div class="pk-row"><button class="abtn" id="pk-cancel" style="flex:1">Отмена</button><button id="pk-ok" style="flex:1;background:var(--accent);color:#fff;border:none;border-radius:10px;padding:9px;font-weight:700">Выбрать</button></div>
+    </div>
+  </div>
+
+  <!-- История -->
+  <div class="modal" id="history-modal">
+    <div class="dlg" id="history" style="--accent:#ff2e55">
+      <div class="dlg-top"><div class="dlg-title">История</div><div id="hist-count"></div><div style="flex:1"></div><button class="dlg-x" id="history-x" data-icon="close" data-size="14"></button></div>
+      <input id="hist-search" placeholder="Поиск по истории" autocomplete="off">
+      <div class="hist-list" id="hist-list"></div>
+      <div class="dlg-bottom"><span class="note" style="flex:1;align-self:center">Нажми на строку — откроется сайт.</span><button class="danger" id="hist-clear">Очистить историю</button></div>
+    </div>
+  </div>
+
+  <!-- Пароли -->
+  <div class="modal" id="pw-modal">
+    <div class="dlg" id="pwdlg">
+      <div class="dlg-top"><div class="dlg-title">Пароли</div><div id="pw-count"></div><div style="flex:1"></div><button class="dlg-x" id="pw-x" data-icon="close" data-size="14"></button></div>
+      <input id="pw-search" placeholder="Поиск по сайту или логину" autocomplete="off">
+      <div id="pw-list"></div>
+      <div class="dlg-bottom"><span class="note" style="flex:1;align-self:center">Пароль показывается 10 секунд, потом скрывается.</span><button class="danger" id="pw-clear">Удалить все</button></div>
+    </div>
+  </div>
+
+  <div id="dl-panel">
+    <div class="dl-head">Загрузки</div>
+    <div id="dl-list"></div>
+    <div class="dl-foot"><button id="dl-folder">Открыть папку загрузок</button><button id="dl-clear">Очистить список</button></div>
+  </div>
+  <div id="findbar">
+    <input id="find-input" type="text" placeholder="Найти на странице" autocomplete="off" spellcheck="false">
+    <span id="find-count"></span>
+    <button class="fbtn" id="find-prev" title="Предыдущее (Shift+Enter)" data-icon="up" data-size="15"></button>
+    <button class="fbtn" id="find-next" title="Следующее (Enter)" data-icon="down" data-size="15"></button>
+    <button class="fbtn" id="find-close" title="Закрыть (Esc)" data-icon="close" data-size="14"></button>
+  </div>
+  <div id="toast"></div>
+  <div id="fs-edge"></div>
+  <div id="perm-stack"></div>
+  <div id="ctx"></div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
