@@ -1,7 +1,7 @@
 {
   "name": "broyer_beta",
   "productName": "Boost Browser",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Boost Browser",
   "author": "Boost",
   "main": "main.js",
